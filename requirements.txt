@@ -1,1 +1,4 @@
-mcp[cli]>=1.6.0\npydantic>=2.7\npython-dotenv>=1.0\nhttpx>=0.27\n
+mcp[cli]>=1.6.0,<2.0.0
+pydantic>=2.7
+python-dotenv>=1.0
+httpx>=0.27
