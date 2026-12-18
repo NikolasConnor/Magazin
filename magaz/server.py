@@ -2,11 +2,18 @@ import asyncio
 import os
 
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 
 from .providers.unavailable import PendingProvider
 from .scoring import score_offer
 
-mcp = FastMCP("MAGAZ — Найди в магазине")
+mcp = FastMCP(
+    "MAGAZ — Найди в магазине",
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=["magaz-mcp.onrender.com", "magaz-mcp.onrender.com:*"],
+    ),
+)
 providers = [
     PendingProvider("Wildberries"),
     PendingProvider("Ozon"),
