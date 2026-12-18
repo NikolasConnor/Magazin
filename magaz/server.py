@@ -5,6 +5,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
 from .providers.unavailable import PendingProvider
+from .providers.wildberries import WildberriesProvider
 from .scoring import score_offer
 
 mcp = FastMCP(
@@ -15,7 +16,7 @@ mcp = FastMCP(
     ),
 )
 providers = [
-    PendingProvider("Wildberries"),
+    WildberriesProvider(),
     PendingProvider("Ozon"),
     PendingProvider("Яндекс Маркет"),
 ]
@@ -23,19 +24,27 @@ providers = [
 
 @mcp.tool()
 async def search_products(query: str, max_results: int = 15) -> dict:
-    """Ищет товары на Wildberries, Ozon и Яндекс Маркете и возвращает только проверяемые предложения."""
+    """Ищет товары без ключей: сейчас доступен публичный каталог Wildberries."""
     query = query.strip()
     if not query:
         return {"query": query, "offers": [], "error": "Укажите название или описание товара."}
     max_results = max(1, min(max_results, 30))
     batches = await asyncio.gather(*(provider.search(query, max_results) for provider in providers))
     offers = [score_offer(item).model_dump() for batch in batches for item in batch]
+    available = [provider.name for provider, batch in zip(providers, batches) if batch]
+    pending = [provider.name for provider, batch in zip(providers, batches) if not batch]
+    status = "ok" if offers and not pending else "partial" if offers else "sources_unavailable"
     return {
         "query": query,
         "offers": sorted(offers, key=lambda item: item.get("score") or 0, reverse=True)[:max_results],
         "marketplaces": [provider.name for provider in providers],
-        "status": "data_connectors_pending" if not offers else "ok",
-        "notice": None if offers else "Источники маркетплейсов ещё не подключены. Результаты не выдумываются.",
+        "available_sources": available,
+        "unavailable_sources": pending,
+        "status": status,
+        "notice": (
+            "Поиск выполнен не по всем площадкам. Отсутствующие данные не подменяются."
+            if pending else None
+        ),
     }
 
 
@@ -65,7 +74,6 @@ async def explain_store_score() -> dict:
 
 
 if __name__ == "__main__":
-    # Render provides PORT; local HTTP testing defaults to 8000.
     port = int(os.environ.get("PORT", "8000"))
     mcp.settings.host = "0.0.0.0"
     mcp.settings.port = port
