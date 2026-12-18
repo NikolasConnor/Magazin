@@ -1,18 +1,22 @@
 import asyncio
+import os
+
 from mcp.server.fastmcp import FastMCP
+
 from .providers.unavailable import PendingProvider
 from .scoring import score_offer
 
-mcp = FastMCP("МАГАЗ — Найди в магазине")
+mcp = FastMCP("MAGAZ — Найди в магазине")
 providers = [
     PendingProvider("Wildberries"),
     PendingProvider("Ozon"),
     PendingProvider("Яндекс Маркет"),
 ]
 
+
 @mcp.tool()
 async def search_products(query: str, max_results: int = 15) -> dict:
-    """Ищет товары на WB, Ozon и Яндекс Маркете и возвращает проверяемые предложения."""
+    """Ищет товары на Wildberries, Ozon и Яндекс Маркете и возвращает только проверяемые предложения."""
     query = query.strip()
     if not query:
         return {"query": query, "offers": [], "error": "Укажите название или описание товара."}
@@ -24,24 +28,40 @@ async def search_products(query: str, max_results: int = 15) -> dict:
         "offers": sorted(offers, key=lambda item: item.get("score") or 0, reverse=True)[:max_results],
         "marketplaces": [provider.name for provider in providers],
         "status": "data_connectors_pending" if not offers else "ok",
-        "notice": None if offers else "Источники маркетплейсов ещё не подключены. Результаты не выдумываются."
+        "notice": None if offers else "Источники маркетплейсов ещё не подключены. Результаты не выдумываются.",
     }
+
 
 @mcp.tool()
 async def compare_offers(offers: list[dict]) -> dict:
-    """Сравнивает уже полученные предложения; входные данные должны поступить из проверенных источников."""
+    """Сравнивает предложения, полученные из проверяемых источников."""
     from .models import ProductOffer
+
     normalized = [score_offer(ProductOffer.model_validate(item)).model_dump() for item in offers]
     return {"offers": sorted(normalized, key=lambda item: item.get("score") or 0, reverse=True)}
+
 
 @mcp.tool()
 async def explain_store_score() -> dict:
     """Объясняет StoreScore и ограничения проверки оригинальности."""
     return {
         "range": "0–100",
-        "criteria": {"seller_reliability": 25, "reviews": 25, "authenticity_evidence": 20, "listing_completeness": 15, "warranty": 5},
-        "warning": "StoreScore — эвристическая оценка качества предложения, а не гарантия оригинальности. Неизвестные данные не считаются доказательством."
+        "criteria": {
+            "seller_reliability": 25,
+            "reviews": 25,
+            "authenticity_evidence": 20,
+            "listing_completeness": 15,
+            "warranty": 5,
+        },
+        "warning": "StoreScore — эвристическая оценка качества предложения, а не гарантия оригинальности. Неизвестные данные не считаются доказательством.",
     }
 
+
 if __name__ == "__main__":
-    mcp.run()
+    # Render provides PORT; local HTTP testing defaults to 8000.
+    port = int(os.environ.get("PORT", "8000"))
+    mcp.run(
+        transport="streamable-http",
+        host="0.0.0.0",
+        port=port,
+    )
